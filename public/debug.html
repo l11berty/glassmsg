@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GlassMsg - Отладка</title>
+  <style>
+    body {
+      background: #0a0e27;
+      color: #f4f4f6;
+      font-family: 'Inter', system-ui, sans-serif;
+      padding: 20px;
+      max-width: 1000px;
+      margin: 0 auto;
+    }
+    h1 { color: #0a5fff; }
+    .box {
+      background: hsla(0, 0%, 100%, 0.05);
+      border: 1px solid hsla(0, 0%, 100%, 0.1);
+      border-radius: 12px;
+      padding: 20px;
+      margin: 20px 0;
+    }
+    .status {
+      padding: 10px;
+      border-radius: 8px;
+      margin: 10px 0;
+      font-weight: 600;
+    }
+    .status.ok {
+      background: hsla(142, 71%, 45%, 0.2);
+      color: #90ee90;
+    }
+    .status.error {
+      background: hsla(0, 100%, 50%, 0.2);
+      color: #ff6b6b;
+    }
+    .status.pending {
+      background: hsla(40, 100%, 50%, 0.2);
+      color: #ffa500;
+    }
+    code {
+      background: rgba(0,0,0,0.3);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: 'Courier New', monospace;
+    }
+    button {
+      background: #0a5fff;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      margin: 5px;
+    }
+    button:hover {
+      background: #0847cc;
+    }
+    pre {
+      background: rgba(0,0,0,0.5);
+      padding: 15px;
+      border-radius: 8px;
+      overflow-x: auto;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+
+<h1>🔧 GlassMsg Диагностика</h1>
+
+<div class="box">
+  <h2>📋 Состояние подключения</h2>
+  <div id="connectionStatus" class="status pending">⏳ Проверка...</div>
+  <div id="socketStatus" class="status pending">⏳ Проверка Socket.io...</div>
+  <div id="userStatus" class="status pending">⏳ Проверка пользователя...</div>
+</div>
+
+<div class="box">
+  <h2>🧪 Тесты</h2>
+  <button onclick="testSocket()">Тест Socket.io подключения</button>
+  <button onclick="testJoin()">Тест присоединения к чату</button>
+  <button onclick="testMessage()">Тест отправки сообщения</button>
+  <button onclick="clearConsole()">Очистить консоль</button>
+  <button onclick="location.href='/'">Вернуться в приложение</button>
+</div>
+
+<div class="box">
+  <h2>📊 Информация</h2>
+  <p><strong>URL:</strong> <code id="urlInfo"></code></p>
+  <p><strong>User Agent:</strong> <code id="uaInfo"></code></p>
+  <p><strong>Viewport:</strong> <code id="vpInfo"></code></p>
+</div>
+
+<div class="box">
+  <h2>📜 Логи консоли</h2>
+  <pre id="consoleLogs"></pre>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+// Захватываем логи консоли
+const logs = [];
+const originalLog = console.log;
+const originalError = console.error;
+const originalWarn = console.warn;
+
+console.log = function(...args) {
+  logs.push('✅ ' + args.join(' '));
+  updateLogs();
+  originalLog.apply(console, args);
+};
+
+console.error = function(...args) {
+  logs.push('❌ ' + args.join(' '));
+  updateLogs();
+  originalError.apply(console, args);
+};
+
+console.warn = function(...args) {
+  logs.push('⚠️ ' + args.join(' '));
+  updateLogs();
+  originalWarn.apply(console, args);
+};
+
+function updateLogs() {
+  document.getElementById('consoleLogs').textContent = logs.slice(-50).join('\n');
+  document.getElementById('consoleLogs').parentElement.scrollTop = document.getElementById('consoleLogs').parentElement.scrollHeight;
+}
+
+// Информация
+document.getElementById('urlInfo').textContent = window.location.href;
+document.getElementById('uaInfo').textContent = navigator.userAgent.substring(0, 50) + '...';
+document.getElementById('vpInfo').textContent = window.innerWidth + 'x' + window.innerHeight;
+
+// Проверка подключения
+console.log('🔧 Начало диагностики...');
+
+// Проверяем Socket.io
+console.log('📦 Socket.io скрипт загружен:', typeof io !== 'undefined');
+
+if (typeof io === 'undefined') {
+  document.getElementById('socketStatus').innerHTML = '❌ Socket.io не загружен! Проверьте网络.';
+  document.getElementById('socketStatus').className = 'status error';
+} else {
+  // Пытаемся подключиться
+  const socket = io({
+    reconnection: true,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 5000,
+    reconnectionAttempts: 5,
+    transports: ['websocket', 'polling']
+  });
+
+  socket.on('connect', () => {
+    console.log('✅ Подключено к серверу!');
+    document.getElementById('socketStatus').innerHTML = '✅ Socket.io подключен! ID: ' + socket.id;
+    document.getElementById('socketStatus').className = 'status ok';
+    document.getElementById('connectionStatus').innerHTML = '✅ Сервер ответил';
+    document.getElementById('connectionStatus').className = 'status ok';
+  });
+
+  socket.on('connect_error', (error) => {
+    console.error('❌ Ошибка подключения:', error);
+    document.getElementById('socketStatus').innerHTML = '❌ Ошибка: ' + error;
+    document.getElementById('socketStatus').className = 'status error';
+  });
+
+  socket.on('disconnect', (reason) => {
+    console.warn('⚠️ Отключено:', reason);
+  });
+
+  socket.on('join-success', (data) => {
+    console.log('✅ Присоединилась к чату как:', data.username);
+    document.getElementById('userStatus').innerHTML = '✅ Присоединилась: ' + data.username;
+    document.getElementById('userStatus').className = 'status ok';
+  });
+
+  socket.on('users', (users) => {
+    console.log('👥 Список пользователей:', users);
+  });
+
+  window.testJoin = () => {
+    const username = prompt('Введите имя пользователя:');
+    if (username) {
+      socket.emit('join', { username, avatar: '👤' });
+      console.log('📤 Отправлено: join с именем', username);
+    }
+  };
+
+  window.testMessage = () => {
+    socket.emit('message', { text: 'Тестовое сообщение' });
+    console.log('📤 Отправлено: тестовое сообщение');
+  };
+
+  window.testSocket = () => {
+    console.log('🧪 Socket ID:', socket.id);
+    console.log('🧪 Socket connected:', socket.connected);
+    console.log('🧪 Socket disconnected:', socket.disconnected);
+  };
+}
+
+window.clearConsole = () => {
+  logs.length = 0;
+  updateLogs();
+};
+
+console.log('✅ Диагностическая страница готова!');
+</script>
+
+</body>
+</html>

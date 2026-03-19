@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GlassMsg - Анонимный чат</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #333;
+        }
+
+        .container {
+            display: flex;
+            width: 100%;
+            height: 100vh;
+            max-width: none;
+        }
+
+        /* БОКОВАЯ ПАНЕЛЬ */
+        .sidebar {
+            width: 300px;
+            background: rgba(255, 255, 255, 0.95);
+            border-right: 1px solid rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.2);
+        }
+
+        .sidebar-header {
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            text-align: center;
+            font-weight: bold;
+            font-size: 18px;
+        }
+
+        .users-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+        }
+
+        .user-item {
+            padding: 12px 15px;
+            margin: 5px 0;
+            background: rgba(0, 0, 0, 0.05);
+            border-radius: 8px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: all 0.3s ease;
+            border-left: 3px solid transparent;
+        }
+
+        .user-item:hover {
+            background: rgba(102, 126, 234, 0.1);
+            border-left-color: #667eea;
+            transform: translateX(5px);
+        }
+
+        .user-item.active {
+            background: linear-gradient(135deg, #667eea20 0%, #764ba220 100%);
+            border-left-color: #667eea;
+        }
+
+        .user-avatar {
+            font-size: 24px;
+            width: 40px;
+            text-align: center;
+        }
+
+        .user-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .user-name {
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .user-status {
+            font-size: 12px;
+            color: #999;
+        }
+
+        .user-status.online::before {
+            content: '● ';
+            color: #4caf50;
+        }
+
+        .user-status.offline::before {
+            content: '○ ';
+            color: #999;
+        }
+
+        /* ГЛАВНАЯ СОДЕРЖИМОСТЬ */
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(10px);
+        }
+
+        /* АУТЕНТИФИКАЦИЯ */
+        .auth-container {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+
+        .auth-box {
+            background: white;
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            width: 90%;
+            max-width: 400px;
+            text-align: center;
+        }
+
+        .auth-box h1 {
+            margin-bottom: 10px;
+            color: #667eea;
+            font-size: 28px;
+        }
+
+        .auth-box p {
+            color: #999;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+            text-align: left;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #333;
+            font-size: 14px;
+        }
+
+        .form-group input {
+            width: 100%;
+            padding: 12px 15px;
+            border: 2px solid #eee;
+            border-radius: 10px;
+            font-size: 15px;
+            transition: all 0.3s ease;
+            font-family: inherit;
+        }
+
+        .form-group input:focus {
+            outline: none;
+            border-color: #667eea;
+            background: #f8f9ff;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 10px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-top: 20px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .error-message {
+            background: #fee;
+            color: #c33;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            font-size: 14px;
+            border-left: 4px solid #c33;
+        }
+
+        .success-message {
+            background: #efe;
+            color: #3c3;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            font-size: 14px;
+            border-left: 4px solid #3c3;
+        }
+
+        .timer {
+            color: #999;
+            font-size: 13px;
+            margin-top: 10px;
+        }
+
+        .timer.warning {
+            color: #f39c12;
+        }
+
+        /* УТИЛИТЫ */
+        .hidden {
+            display: none !important;
+        }
+
+        .tab {
+            display: none;
+        }
+
+        .tab.active {
+            display: block;
+        }
+
+        /* ОТСЫЛ ПОПАПА COOKIES */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+
+        .modal {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            max-width: 400px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            animation: slideUp 0.3s ease;
+        }
+
+        @keyframes slideUp {
+            from {
+                transform: translateY(20px);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .modal h2 {
+            margin-bottom: 15px;
+            color: #333;
+        }
+
+        .modal p {
+            color: #666;
+            margin-bottom: 20px;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .modal-buttons {
+            display: flex;
+            gap: 10px;
+        }
+
+        .modal-buttons button {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+
+        .btn-accept {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-accept:hover {
+            background: #5568d3;
+        }
+
+        .btn-decline {
+            background: #eee;
+            color: #666;
+        }
+
+        .btn-decline:hover {
+            background: #ddd;
+        }
+
+        /* ЧАТЬ */
+        .chat-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: white;
+            border-radius: 15px;
+            margin: 15px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+
+        .chat-header {
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .messages-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .message {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .message.own {
+            justify-content: flex-end;
+        }
+
+        .message-avatar {
+            font-size: 28px;
+            width: 35px;
+            text-align: center;
+            flex-shrink: 0;
+        }
+
+        .message.own .message-avatar {
+            order: 2;
+        }
+
+        .message-bubble {
+            max-width: 60%;
+            padding: 12px 16px;
+            border-radius: 15px;
+            word-wrap: break-word;
+            word-break: break-word;
+        }
+
+        .message:not(.own) .message-bubble {
+            background: rgba(0, 0, 0, 0.08);
+            border-bottom-left-radius: 5px;
+        }
+
+        .message.own .message-bubble {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-bottom-right-radius: 5px;
+        }
+
+        .message-time {
+            font-size: 12px;
+            color: #999;
+            margin-top: 5px;
+        }
+
+        .message.own .message-time {
+            color: #ccc;
+            text-align: right;
+        }
+
+        .input-area {
+            padding: 15px;
+            border-top: 1px solid #eee;
+            display: flex;
+            gap: 10px;
+        }
+
+        .input-area input {
+            flex: 1;
+            padding: 12px 15px;
+            border: 2px solid #eee;
+            border-radius: 25px;
+            font-size: 14px;
+            transition: all 0.3s ease;
+            font-family: inherit;
+        }
+
+        .input-area input:focus {
+            outline: none;
+            border-color: #667eea;
+            background: #f8f9ff;
+        }
+
+        .input-area button {
+            padding: 12px 25px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+
+        .input-area button:hover {
+            transform: scale(1.05);
+        }
+
+        .input-area button:active {
+            transform: scale(0.98);
+        }
+
+        /* МОБИЛКА */
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column;
+            }
+
+            .sidebar {
+                width: 100%;
+                max-height: 40vh;
+                border-right: none;
+                border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+            }
+
+            .main-content {
+                flex: 1;
+            }
+
+            .auth-box {
+                max-width: 95%;
+                padding: 30px 20px;
+            }
+
+            .message-bubble {
+                max-width: 85%;
+            }
+        }
+
+        .welcome-screen {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            text-align: center;
+            color: #999;
+        }
+
+        .welcome-screen h2 {
+            font-size: 24px;
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+<body>
+    <!-- МОДАЛЬ COOKIES -->
+    <div id="cookieModal" class="modal-overlay">
+        <div class="modal">
+            <h2>🍪 Использование cookies</h2>
+            <p>Мы используем cookies для сохранения вашей сессии и улучшения опыта. Ваши данные остаются приватными и никогда не передаются третьим лицам.</p>
+            <div class="modal-buttons">
+                <button class="btn-accept" onclick="acceptCookies()">Разрешить</button>
+                <button class="btn-decline" onclick="declineCookies()">Отклонить</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- БОКОВАЯ ПАНЕЛЬ -->
+        <div class="sidebar">
+            <div class="sidebar-header">👥 GlassMsg</div>
+            <div class="users-list" id="usersList"></div>
+        </div>
+
+        <!-- ГЛАВНАЯ СОДЕРЖИМОСТЬ -->
+        <div class="main-content">
+            <!-- АУТЕНТИФИКАЦИЯ -->
+            <div id="authContainer" class="auth-container">
+                <div class="auth-box">
+                    <!-- ШАГ 1: ОТПРАВКА НОМЕРА -->
+                    <div id="phoneTab" class="tab active">
+                        <h1>📱 Вход</h1>
+                        <p>Введите номер телефона для регистрации</p>
+                        <div id="phoneError" class="error-message hidden"></div>
+                        <form onsubmit="handleSendOtp(event)">
+                            <div class="form-group">
+                                <label>Номер телефона</label>
+                                <input 
+                                    type="tel" 
+                                    id="phoneInput" 
+                                    placeholder="+7 (900) 123-45-67" 
+                                    required 
+                                    inputmode="numeric"
+                                >
+                            </div>
+                            <button type="submit" class="btn btn-primary" id="sendOtpBtn">Отправить код</button>
+                        </form>
+                    </div>
+
+                    <!-- ШАГ 2: ПОДТВЕРЖДЕНИЕ КОДА -->
+                    <div id="otpTab" class="tab">
+                        <h1>🔐 Подтвердите код</h1>
+                        <p id="phoneDisplay"></p>
+                        <div id="otpError" class="error-message hidden"></div>
+                        <div id="otpSuccess" class="success-message hidden"></div>
+                        <form onsubmit="handleVerifyOtp(event)">
+                            <div class="form-group">
+                                <label>Код подтверждения (6 цифр)</label>
+                                <input 
+                                    type="text" 
+                                    id="otpInput" 
+                                    placeholder="000000" 
+                                    maxlength="6" 
+                                    inputmode="numeric"
+                                    required
+                                >
+                            </div>
+                            <div class="form-group">
+                                <label>Выберите имя пользователя</label>
+                                <input 
+                                    type="text" 
+                                    id="usernameInput" 
+                                    placeholder="Ваше имя (1-30 символов)" 
+                                    maxlength="30"
+                                    required
+                                >
+                            </div>
+                            <p class="timer">⏱️ <span id="timerText">Код действителен 10 минут</span></p>
+                            <button type="submit" class="btn btn-primary" id="verifyOtpBtn">Войти</button>
+                            <button type="button" class="btn" onclick="goBackToPhone()" style="background: #eee; color: #666; margin-top: 10px;">Назад</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ЧАТ -->
+            <div id="chatContainer" class="chat-area hidden">
+                <div class="chat-header">
+                    <span class="user-avatar" id="chatAvatar"></span>
+                    <div>
+                        <strong id="chatUsername"></strong>
+                        <div style="font-size: 12px; opacity: 0.8;" id="chatUserStatus"></div>
+                    </div>
+                </div>
+                <div class="messages-container" id="messagesContainer"></div>
+                <div class="input-area">
+                    <input 
+                        type="text" 
+                        id="messageInput" 
+                        placeholder="Введите сообщение..." 
+                        onkeypress="handleKeyPress(event)"
+                    >
+                    <button onclick="sendMessage()">➤</button>
+                </div>
+            </div>
+
+            <!-- ПРИВЕТСТВЕННЫЙ ЭКРАН -->
+            <div id="welcomeScreen" class="welcome-screen">
+                <div>
+                    <h2>👋 Добро пожаловать в GlassMsg!</h2>
+                    <p>Выберите пользователя для начала чата</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ===== КОНФИГУРАЦИЯ =====
+        let currentUser = null;
+        let activeChat = null;
+        let socket = null;
+        let currentPhone = null;
+        let otpTimer = null;
+        let cookiesAccepted = false;
+
+        const COOKIE_DURATION = 30 * 24 * 60 * 60 * 1000; // 30 дней в миллисекундах
+
+        // ===== ИНИЦИАЛИЗАЦИЯ =====
+        document.addEventListener('DOMContentLoaded', () => {
+            checkCookieConsent();
+            initSocket();
+        });
+
+        // ===== COOKIES УПРАВЛЕНИЕ =====
+        function checkCookieConsent() {
+            const consent = getCookie('cookieConsent');
+            if (consent === 'accepted') {
+                cookiesAccepted = true;
+                document.getElementById('cookieModal').style.display = 'none';
+            } else if (consent === 'declined') {
+                document.getElementById('cookieModal').style.display = 'none';
+            } else {
+                document.getElementById('cookieModal').style.display = 'flex';
+            }
+        }
+
+        function acceptCookies() {
+            cookiesAccepted = true;
+            setCookie('cookieConsent', 'accepted', COOKIE_DURATION);
+            document.getElementById('cookieModal').style.display = 'none';
+        }
+
+        function declineCookies() {
+            cookiesAccepted = false;
+            setCookie('cookieConsent', 'declined', 24 * 60 * 60 * 1000); // 1 день
+            document.getElementById('cookieModal').style.display = 'none';
+        }
+
+        function setCookie(name, value, duration) {
+            const date = new Date();
+            date.setTime(date.getTime() + duration);
+            const expires = 'expires=' + date.toUTCString();
+            document.cookie = name + '=' + value + ';' + expires + ';path=/;SameSite=Lax';
+        }
+
+        function getCookie(name) {
+            const nameEQ = name + '=';
+            const cookies = document.cookie.split(';');
+            for (let cookie of cookies) {
+                cookie = cookie.trim();
+                if (cookie.indexOf(nameEQ) === 0) {
+                    return cookie.substring(nameEQ.length);
+                }
+            }
+            return null;
+        }
+
+        // ===== SOCKET.IO ИНИЦИАЛИЗАЦИЯ =====
+        function initSocket() {
+            socket = io({
+                reconnection: true,
+                reconnectionDelay: 1000,
+                reconnectionDelayMax: 5000,
+                reconnectionAttempts: 5
+            });
+
+            socket.on('connect', () => {
+                console.log('✅ Подключено к серверу');
+            });
+
+            // Ответ на отправку OTP
+            socket.on('otp-sent', (data) => {
+                console.log('✅ OTP отправлен:', data);
+                showOtpTab(data.phone);
+            });
+
+            socket.on('otp-error', (data) => {
+                console.log('❌ Ошибка OTP:', data.message);
+                showError('otpError', data.message);
+            });
+
+            // Успешная регистрация
+            socket.on('registration-success', (data) => {
+                console.log('✅ Регистрация успешна:', data);
+                handleRegistrationSuccess(data);
+            });
+
+            // Пользователь присоединился
+            socket.on('user-joined', (data) => {
+                console.log('👤 Пользователь присоединился:', data);
+                updateUsersList();
+            });
+
+            socket.on('users', (data) => {
+                console.log('👥 Список пользователей:', data);
+                updateUsersList();
+            });
+
+            // Новое сообщение
+            socket.on('message', (data) => {
+                console.log('💬 Новое сообщение:', data);
+                if (activeChat === data.username || data.username === currentUser) {
+                    displayMessage(data);
+                }
+            });
+
+            socket.on('error', (error) => {
+                console.error('❌ Socket ошибка:', error);
+            });
+        }
+
+        // ===== AУТЕНТИФИКАЦИЯ ОБРАБОТЧИКИ =====
+        async function handleSendOtp(e) {
+            e.preventDefault();
+            const phone = document.getElementById('phoneInput').value.trim();
+            const btn = document.getElementById('sendOtpBtn');
+
+            if (!phone || phone.length < 10) {
+                showError('phoneError', '❌ Некорректный номер телефона');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = '⏳ Отправление...';
+
+            currentPhone = phone;
+            socket.emit('send-otp', { phone });
+
+            setTimeout(() => {
+                btn.disabled = false;
+                btn.textContent = 'Отправить код';
+            }, 3000);
+        }
+
+        function showOtpTab(phone) {
+            clearError('phoneError');
+            document.getElementById('phoneTab').classList.remove('active');
+            document.getElementById('otpTab').classList.add('active');
+            document.getElementById('phoneDisplay').textContent = `Код отправлен на ${phone.slice(-4)}****`;
+            document.getElementById('otpInput').focus();
+            startOtpTimer();
+        }
+
+        function startOtpTimer() {
+            const timerElement = document.getElementById('timerText');
+            let seconds = 600; // 10 минут
+
+            if (otpTimer) clearInterval(otpTimer);
+
+            otpTimer = setInterval(() => {
+                seconds--;
+                const minutes = Math.floor(seconds / 60);
+                const secs = seconds % 60;
+
+                if (seconds <= 60) {
+                    timerElement.textContent = `⚠️ ${secs} секунд`;
+                    timerElement.parentElement.className = 'timer warning';
+                } else {
+                    timerElement.textContent = `Код действителен ${minutes}:${String(secs).padStart(2, '0')}`;
+                }
+
+                if (seconds <= 0) {
+                    clearInterval(otpTimer);
+                    showError('otpError', '❌ Код истёк. Запросите новый');
+                    goBackToPhone();
+                }
+            }, 1000);
+        }
+
+        function handleVerifyOtp(e) {
+            e.preventDefault();
+            const otp = document.getElementById('otpInput').value.trim();
+            const username = document.getElementById('usernameInput').value.trim();
+            const btn = document.getElementById('verifyOtpBtn');
+
+            if (otp.length !== 6 || !/^\d+$/.test(otp)) {
+                showError('otpError', '❌ Код должен содержать 6 цифр');
+                return;
+            }
+
+            if (!username || username.length < 1 || username.length > 30) {
+                showError('otpError', '❌ Имя пользователя: 1-30 символов');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = '⏳ Проверка...';
+
+            socket.emit('verify-otp', {
+                phone: currentPhone,
+                otp,
+                username
+            });
+
+            setTimeout(() => {
+                btn.disabled = false;
+                btn.textContent = 'Войти';
+            }, 3000);
+        }
+
+        function goBackToPhone() {
+            clearInterval(otpTimer);
+            clearError('otpError');
+            clearError('otpSuccess');
+            document.getElementById('otpTab').classList.remove('active');
+            document.getElementById('phoneTab').classList.add('active');
+            document.getElementById('phoneInput').focus();
+        }
+
+        function handleRegistrationSuccess(data) {
+            clearInterval(otpTimer);
+            currentUser = data.username;
+
+            // Сохраняем данные в cookies если разрешено
+            if (cookiesAccepted) {
+                setCookie('glassmsg_user', data.username, COOKIE_DURATION);
+                setCookie('glassmsg_avatar', data.avatar, COOKIE_DURATION);
+                setCookie('glassmsg_phone', currentPhone, COOKIE_DURATION);
+            }
+
+            // Скрываем аутентификацию, показываем чат
+            document.getElementById('authContainer').classList.add('hidden');
+            document.getElementById('chatContainer').classList.remove('hidden');
+            document.getElementById('welcomeScreen').classList.remove('hidden');
+
+            // Запросим список пользователей
+            socket.emit('join', {
+                username: data.username,
+                avatar: data.avatar
+            });
+
+            // Эмитим, чтобы сервер знал, что мы авторизовались
+            socket.emit('get-users');
+        }
+
+        // ===== UTILS =====
+        function showError(elementId, message) {
+            const el = document.getElementById(elementId);
+            el.textContent = message;
+            el.classList.remove('hidden');
+        }
+
+        function clearError(elementId) {
+            const el = document.getElementById(elementId);
+            el.classList.add('hidden');
+        }
+
+        // ===== ПОЛЬЗОВАТЕЛИ И ЧАТ =====
+        function updateUsersList() {
+            socket.emit('get-users', (users) => {
+                const usersList = document.getElementById('usersList');
+                usersList.innerHTML = '';
+
+                for (const user of users) {
+                    if (user.username === currentUser) continue;
+
+                    const userEl = document.createElement('div');
+                    userEl.className = 'user-item' + (activeChat === user.username ? ' active' : '');
+                    userEl.onclick = () => selectChat(user.username, user.avatar);
+
+                    userEl.innerHTML = `
+                        <div class="user-avatar">${user.avatar}</div>
+                        <div class="user-info">
+                            <div class="user-name">${user.username}</div>
+                            <div class="user-status ${user.online ? 'online' : 'offline'}">
+                                ${user.online ? 'онлайн' : 'офлайн'}
+                            </div>
+                        </div>
+                    `;
+
+                    usersList.appendChild(userEl);
+                }
+            });
+        }
+
+        function selectChat(username, avatar) {
+            activeChat = username;
+            document.getElementById('chatUsername').textContent = username;
+            document.getElementById('chatAvatar').textContent = avatar;
+            document.getElementById('messagesContainer').innerHTML = '';
+            document.getElementById('messageInput').value = '';
+            document.getElementById('welcomeScreen').classList.add('hidden');
+            document.getElementById('chatContainer').classList.remove('hidden');
+
+            // Обновляем визуально
+            document.querySelectorAll('.user-item').forEach(el => {
+                el.classList.toggle('active', el.textContent.includes(username));
+            });
+
+            // Запросим историю сообщений с сервера
+            socket.emit('load-messages', { username });
+        }
+
+        function displayMessage(data) {
+            const container = document.getElementById('messagesContainer');
+            const isOwn = data.username === currentUser;
+
+            const messageEl = document.createElement('div');
+            messageEl.className = 'message' + (isOwn ? ' own' : '');
+
+            const timeStr = new Date(data.time).toLocaleTimeString('ru-RU', {
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+
+            messageEl.innerHTML = `
+                <div class="message-avatar">${data.avatar}</div>
+                <div>
+                    <div class="message-bubble">${escapeHtml(data.text)}</div>
+                    <div class="message-time">${timeStr}</div>
+                </div>
+            `;
+
+            container.appendChild(messageEl);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const text = input.value.trim();
+
+            if (!text || !activeChat || !currentUser) return;
+
+            socket.emit('message', {
+                to: activeChat,
+                text: text,
+                avatar: getCookie('glassmsg_avatar') || '👤'
+            });
+
+            input.value = '';
+            input.focus();
+        }
+
+        function handleKeyPress(event) {
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                sendMessage();
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Периодически обновляем список пользователей
+        setInterval(() => {
+            if (currentUser) {
+                updateUsersList();
+            }
+        }, 3000);
+    </script>
+</body>
+</html>
